@@ -16,6 +16,10 @@ experiments_real_accuracy/results/
 # Results
 results/
 
+# Documentation and Reports
+GraphAKI_Complete_Methodology.md
+metrics_comparison.md
+
 # Python scripts and plots used for experiments
 plot_all_metrics.py
 plot_ours_metrics.py
