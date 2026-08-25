@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GraphAKI - Postoperative Risk Prediction</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="bg-shape shape-1"></div>
+    <div class="bg-shape shape-2"></div>
+    
+    <div class="app-container">
+        <header>
+            <div class="logo">
+                <div class="logo-icon"></div>
+                <h1>GraphAKI</h1>
+            </div>
+            <p>Postoperative Acute Kidney Injury Prediction via Multi-View GNN</p>
+        </header>
+        
+        <main>
+            <div class="glass-panel input-panel">
+                <h2>Patient Metrics</h2>
+                <p class="subtitle">Enter physiological and laboratory values</p>
+                
+                <form id="prediction-form">
+                    <div class="form-grid">
+                        <!-- Demographics & Vitals -->
+                        <div class="input-group">
+                            <label for="age">Age (years)</label>
+                            <input type="number" id="age" name="age" step="0.1" value="65.0" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="bmi">BMI</label>
+                            <input type="number" id="bmi" name="bmi" step="0.1" value="25.4" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="hr">Heart Rate (bpm)</label>
+                            <input type="number" id="hr" name="hr" step="0.1" value="78.0" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="sbp">Systolic BP</label>
+                            <input type="number" id="sbp" name="sbp" step="0.1" value="120.0" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="dbp">Diastolic BP</label>
+                            <input type="number" id="dbp" name="dbp" step="0.1" value="80.0" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="mbp">Mean BP</label>
+                            <input type="number" id="mbp" name="mbp" step="0.1" value="93.0" required>
+                        </div>
+                        
+                        <!-- Core Labs (Renal/Metabolic) -->
+                        <div class="input-group highlight-input">
+                            <label for="creatinine">Creatinine (mg/dL)</label>
+                            <input type="number" id="creatinine" name="creatinine" step="0.01" value="1.1" required>
+                        </div>
+                        <div class="input-group highlight-input">
+                            <label for="bun">BUN (mg/dL)</label>
+                            <input type="number" id="bun" name="bun" step="0.1" value="18.0" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="sodium">Sodium (mEq/L)</label>
+                            <input type="number" id="sodium" name="sodium" step="0.1" value="140.0" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="potassium">Potassium (mEq/L)</label>
+                            <input type="number" id="potassium" name="potassium" step="0.1" value="4.0" required>
+                        </div>
+                        
+                        <!-- Additional Labs -->
+                        <div class="input-group">
+                            <label for="hemoglobin">Hemoglobin (g/dL)</label>
+                            <input type="number" id="hemoglobin" name="hemoglobin" step="0.1" value="13.5" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="platelets">Platelets (x10^3/uL)</label>
+                            <input type="number" id="platelets" name="platelets" step="0.1" value="250.0" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="glucose">Glucose (mg/dL)</label>
+                            <input type="number" id="glucose" name="glucose" step="0.1" value="110.0" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="albumin">Albumin (g/dL)</label>
+                            <input type="number" id="albumin" name="albumin" step="0.1" value="4.2" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="ast">AST (U/L)</label>
+                            <input type="number" id="ast" name="ast" step="0.1" value="25.0" required>
+                        </div>
+                        <div class="input-group">
+                            <label for="alt">ALT (U/L)</label>
+                            <input type="number" id="alt" name="alt" step="0.1" value="30.0" required>
+                        </div>
+
+                        <!-- Clinical History & Comorbidities -->
+                        <div class="input-group">
+                            <label for="sex_male">Sex</label>
+                            <select id="sex_male" name="sex_male">
+                                <option value="1">Male</option>
+                                <option value="0">Female</option>
+                            </select>
+                        </div>
+                        <div class="input-group">
+                            <label for="surgical_service">Surgical Service</label>
+                            <select id="surgical_service" name="surgical_service">
+                                <option value="service_surgery" selected>General Surgery</option>
+                                <option value="service_cardiothoracic">Cardiothoracic</option>
+                                <option value="service_urology">Urology</option>
+                                <option value="service_obstetrics">Obstetrics</option>
+                                <option value="none">Other</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Comorbidities Toggles -->
+                    <div class="comorbidities-section">
+                        <label class="section-label">Pre-existing Comorbidities</label>
+                        <div class="checkbox-grid">
+                            <label class="checkbox-card">
+                                <input type="checkbox" id="diabetes" name="diabetes" value="1">
+                                <span>Diabetes</span>
+                            </label>
+                            <label class="checkbox-card">
+                                <input type="checkbox" id="hypertension" name="hypertension" value="1">
+                                <span>Hypertension</span>
+                            </label>
+                            <label class="checkbox-card highlight-card">
+                                <input type="checkbox" id="ckd" name="ckd" value="1">
+                                <span>Chronic Kidney Disease (CKD)</span>
+                            </label>
+                            <label class="checkbox-card">
+                                <input type="checkbox" id="obesity" name="obesity" value="1">
+                                <span>Obesity</span>
+                            </label>
+                        </div>
+                    </div>
+                    
+                    <button type="submit" id="predict-btn">
+                        <span class="btn-text">Predict AKI Risk</span>
+                        <div class="spinner hidden" id="loading-spinner"></div>
+                    </button>
+                    <button type="button" id="randomize-btn" class="btn-secondary">Randomize Test Data</button>
+                </form>
+            </div>
+            
+            <div class="glass-panel result-panel">
+                <h2>Prediction Result</h2>
+                
+                <div class="gauge-container">
+                    <svg viewBox="0 0 100 50" class="gauge">
+                        <path class="gauge-bg" d="M 10,50 A 40,40 0 0,1 90,50" fill="none" stroke-width="12" stroke-linecap="round" />
+                        <path class="gauge-fill" id="gauge-fill" d="M 10,50 A 40,40 0 0,1 90,50" fill="none" stroke-width="12" stroke-linecap="round" />
+                    </svg>
+                    <div class="risk-value">
+                        <span id="risk-percentage">--</span><span class="percent-sign">%</span>
+                    </div>
+                </div>
+                
+                <div class="status-box" id="status-box">
+                    <h3 id="status-title">Awaiting Input</h3>
+                    <p id="status-desc">Enter patient data to see prediction</p>
+                </div>
+
+                <div class="tech-stack">
+                    <div class="tech-item">Multi-View GATv2</div>
+                    <div class="tech-item">KNN Graph Inference</div>
+                    <div class="tech-item" id="tech-threshold">Dynamic Threshold (18%)</div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>

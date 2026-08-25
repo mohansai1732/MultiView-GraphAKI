@@ -1,0 +1,57 @@
+# Environments and Secrets
+.env
+venv/
+.venv/
+env/
+.env.*
+
+# Datasets (Explicitly Ignored)
+data/
+datasets/
+# Models and Experiments
+models/
+experiments_real_accuracy/models/
+experiments_real_accuracy/results/
+
+# Results
+results/
+
+# Python scripts and plots used for experiments
+plot_all_metrics.py
+plot_ours_metrics.py
+src/final_report.py
+src/plot_comparison.py
+src/run_extensive_search.py
+src/hyperparam_search.py
+src/final_evaluation.py
+src/evaluate_ablations.py
+src/explainability.py
+
+# Python cache and compiled files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# IDEs and OS files
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
