@@ -19,16 +19,9 @@ results/
 GraphAKI_Complete_Methodology.md
 metrics_comparison.md
 
-# Python scripts and plots used for experiments
-plot_all_metrics.py
-plot_ours_metrics.py
-src/final_report.py
-src/plot_comparison.py
+# Local scratch scripts and hyperparameter tuning
 src/run_extensive_search.py
 src/hyperparam_search.py
-src/final_evaluation.py
-src/evaluate_ablations.py
-src/explainability.py
 
 # Python cache and compiled files
 __pycache__/
