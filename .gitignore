@@ -9,7 +9,6 @@ env/
 data/
 datasets/
 # Models and Experiments
-models/
 experiments_real_accuracy/models/
 experiments_real_accuracy/results/
 

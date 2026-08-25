@@ -1,0 +1,1 @@
+{"clinical_features": ["sex_male", "creatinine", "service_surgery", "service_cardiothoracic", "service_obstetrics", "service_urology", "diabetes", "hypertension", "ckd", "obesity", "hemoglobin", "platelets", "sodium", "potassium", "glucose", "bun", "albumin", "ast", "alt"], "feature_count": 19}
