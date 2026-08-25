@@ -29,7 +29,7 @@ from src.final_evaluation import main as run_final_eval
 
 def print_banner():
     print("=" * 80)
-    print(" GRAPHAKI: MULTI-VIEW PATIENT-SIMILARITY GNN FOR POSTOPERATIVE AKI PREDICTION")
+    print(" MULTIVIEW-GRAPHAKI: MULTI-VIEW PATIENT-SIMILARITY GNN FOR POSTOPERATIVE AKI PREDICTION")
     print("=" * 80)
 
 
