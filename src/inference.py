@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import torch
+import gc
 
 import __main__
 from src.similarity import InductiveKNNGraphBuilder
@@ -29,17 +30,18 @@ class InferenceEngine:
             self.clin_cols = [c for c in self.all_cols if c not in self.lab_cols]
 
         # 2. Load Train Dataset (Anchor Graph)
+        # Load directly as float32 to save memory
         train_df = pd.read_csv(PROCESSED_DIR / "train.csv")
-        self.X_train_clin = train_df[self.clin_cols].values.astype(np.float32)
-        self.X_train_lab = train_df[self.lab_cols].values.astype(np.float32)
+        X_train_clin = train_df[self.clin_cols].values.astype(np.float32)
+        X_train_lab = train_df[self.lab_cols].values.astype(np.float32)
         y_train = train_df["aki_label"].values.astype(np.int64)
 
         # 3. Fit Inductive Graph Builders
         self.builder_clin = InductiveKNNGraphBuilder(k=5, weighting_strategy="clinical_prior", feature_names=self.clin_cols)
-        self.train_edge_index_clin, self.train_edge_weight_clin = self.builder_clin.fit_train(self.X_train_clin, y_train)
+        self.train_edge_index_clin, self.train_edge_weight_clin = self.builder_clin.fit_train(X_train_clin, y_train)
 
         self.builder_lab = InductiveKNNGraphBuilder(k=5, weighting_strategy="clinical_prior", feature_names=self.lab_cols)
-        self.train_edge_index_lab, self.train_edge_weight_lab = self.builder_lab.fit_train(self.X_train_lab, y_train)
+        self.train_edge_index_lab, self.train_edge_weight_lab = self.builder_lab.fit_train(X_train_lab, y_train)
 
         # 4. Load Neural Network
         self.device = torch.device("cpu")
@@ -63,15 +65,22 @@ class InferenceEngine:
         self.model.load_state_dict(checkpoint["model_state_dict"])
         self.model.eval()
         
-        self.N_train = self.X_train_clin.shape[0]
+        self.N_train = X_train_clin.shape[0]
         
         # Pre-convert train features to tensors
-        self.X_train_clin_t = torch.tensor(self.X_train_clin, dtype=torch.float32, device=self.device)
-        self.X_train_lab_t = torch.tensor(self.X_train_lab, dtype=torch.float32, device=self.device)
+        self.X_train_clin_t = torch.tensor(X_train_clin, dtype=torch.float32, device=self.device)
+        self.X_train_lab_t = torch.tensor(X_train_lab, dtype=torch.float32, device=self.device)
         self.train_edge_index_clin = self.train_edge_index_clin.to(self.device)
         self.train_edge_weight_clin = self.train_edge_weight_clin.to(self.device)
         self.train_edge_index_lab = self.train_edge_index_lab.to(self.device)
         self.train_edge_weight_lab = self.train_edge_weight_lab.to(self.device)
+        
+        # Aggressive memory cleanup
+        del train_df
+        del X_train_clin
+        del X_train_lab
+        del y_train
+        gc.collect()
 
     def predict(self, patient_dict: dict) -> float:
         # 1. Parse and Scale Features
