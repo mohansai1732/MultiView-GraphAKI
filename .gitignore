@@ -6,7 +6,10 @@ env/
 .env.*
 
 # Datasets (Explicitly Ignored)
-data/
+data/*
+!data/processed/
+data/processed/*
+!data/processed/train.csv
 datasets/
 # Models and Experiments
 experiments_real_accuracy/models/
