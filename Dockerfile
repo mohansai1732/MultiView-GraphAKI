@@ -1,30 +1,27 @@
 # Use an official Python runtime as a parent image
 FROM python:3.11-slim
 
-# Set environment variables
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
-ENV FLASK_ENV=production
-ENV PORT=5000
+# Set environment variables for low-memory production deployment
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    FLASK_ENV=production \
+    PORT=5000 \
+    MALLOC_ARENA_MAX=2 \
+    OMP_NUM_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1
 
 # Set the working directory in the container
 WORKDIR /app
 
-# Copy the requirements file into the container at /app
+# Copy and install production dependencies (CPU-only PyTorch configured in requirements.txt)
 COPY requirements.txt /app/
-
-# Install CPU-only PyTorch first to save massive amounts of space and memory
-RUN pip install torch --index-url https://download.pytorch.org/whl/cpu
-
-# Install dependencies (installing separately allows Docker to cache this step)
-# Note: we need some build tools for some packages like torch, though we use python-slim
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy the current directory contents into the container at /app
+# Copy the application source and model artifacts into the container
 COPY . /app/
 
-# Make port 5000 available to the world outside this container
+# Make port 5000 available outside this container (Render overrides PORT dynamically)
 EXPOSE 5000
 
-# Run gunicorn when the container launches (limited to 1 worker/thread for memory)
-CMD ["gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "1", "app:app"]
+# Run gunicorn honoring the platform's $PORT and limiting workers/threads for 512MB RAM tiers
+CMD ["sh", "-c", "exec gunicorn --bind 0.0.0.0:${PORT:-5000} --workers 1 --threads 2 --timeout 120 app:app"]

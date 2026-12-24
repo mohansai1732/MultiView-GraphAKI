@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: multiview-graphaki
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: FLASK_ENV
+        value: production

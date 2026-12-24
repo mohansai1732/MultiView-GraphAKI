@@ -25,9 +25,6 @@ from typing import Dict, List, Literal, Optional, Tuple, Union
 
 import numpy as np
 import torch
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics.pairwise import cosine_similarity, euclidean_distances
-from sklearn.neighbors import NearestNeighbors
 
 
 # Clinically Defined Feature Group Mappings
@@ -139,6 +136,8 @@ def compute_feature_weights(
     elif weighting_strategy == "learned_train":
         if X_train is None or y_train is None:
             raise ValueError("X_train and y_train are required for 'learned_train' weighting.")
+        from sklearn.ensemble import RandomForestClassifier
+
         # Fit Random Forest feature importances on TRAIN only
         rf = RandomForestClassifier(
             n_estimators=100,
@@ -156,6 +155,28 @@ def compute_feature_weights(
 
     else:
         raise ValueError(f"Unknown weighting strategy: {weighting_strategy}")
+
+
+def _pairwise_euclidean(X_query: np.ndarray, X_ref: np.ndarray) -> np.ndarray:
+    """Compute exact pairwise Euclidean distances in NumPy without importing scikit-learn."""
+    A = np.asarray(X_query, dtype=np.float64)
+    B = np.asarray(X_ref, dtype=np.float64)
+    a_sq = np.einsum("ij,ij->i", A, A)[:, None]
+    b_sq = np.einsum("ij,ij->i", B, B)[None, :]
+    d2 = a_sq + b_sq - 2.0 * (A @ B.T)
+    np.maximum(d2, 0.0, out=d2)
+    np.sqrt(d2, out=d2)
+    return d2.astype(np.float32)
+
+
+def _pairwise_cosine_distance(X_query: np.ndarray, X_ref: np.ndarray) -> np.ndarray:
+    """Compute pairwise cosine distances (1 - cosine_similarity) in NumPy."""
+    A = np.asarray(X_query, dtype=np.float64)
+    B = np.asarray(X_ref, dtype=np.float64)
+    a_norm = np.maximum(np.linalg.norm(A, axis=1, keepdims=True), 1e-12)
+    b_norm = np.maximum(np.linalg.norm(B, axis=1, keepdims=True), 1e-12)
+    sim = (A / a_norm) @ (B / b_norm).T
+    return np.maximum(0.0, 1.0 - sim).astype(np.float32)
 
 
 def compute_weighted_distance_matrix(
@@ -176,12 +197,10 @@ def compute_weighted_distance_matrix(
         dist_matrix: Array of shape [N_query, N_ref].
     """
     if metric == "euclidean":
-        return euclidean_distances(X_query, X_ref)
+        return _pairwise_euclidean(X_query, X_ref)
 
     elif metric == "cosine":
-        sim = cosine_similarity(X_query, X_ref)
-        # Cosine distance: 1 - sim, bounded in [0, 2]
-        return np.maximum(0.0, 1.0 - sim)
+        return _pairwise_cosine_distance(X_query, X_ref)
 
     elif metric == "weighted_euclidean":
         if weights is None:
@@ -189,7 +208,7 @@ def compute_weighted_distance_matrix(
         sqrt_w = np.sqrt(weights)
         X_q_w = X_query * sqrt_w
         X_r_w = X_ref * sqrt_w
-        return euclidean_distances(X_q_w, X_r_w)
+        return _pairwise_euclidean(X_q_w, X_r_w)
 
     else:
         raise ValueError(f"Unknown distance metric: {metric}")
@@ -276,26 +295,53 @@ class InductiveKNNGraphBuilder:
             y_train=y_train,
         )
 
-        # Compute pairwise distance matrix among training nodes
-        dist_matrix = compute_weighted_distance_matrix(
-            X_train, X_train, weights=self.feature_weights_, metric=self.metric
-        )
-        np.fill_diagonal(dist_matrix, np.inf)  # Exclude self-loops
-
-        # Determine adaptive bandwidth (mean distance to k-th nearest neighbor)
+        # Compute pairwise distances in row chunks to avoid allocating an N_train x N_train matrix
         k_val = min(self.k, N_train - 1)
-        sorted_dists = np.sort(dist_matrix, axis=1)
-        kth_dists = sorted_dists[:, k_val - 1]
-        self.adaptive_sigma_ = float(np.mean(kth_dists[np.isfinite(kth_dists)]))
+        chunk_size = 256
+        kth_dists_list: List[np.ndarray] = []
+        top_neighbors: List[Tuple[np.ndarray, np.ndarray]] = [None] * N_train  # type: ignore[list-item]
+
+        if self.metric == "weighted_euclidean":
+            sqrt_w = np.sqrt(self.feature_weights_)
+            X_ref_scaled = X_train * sqrt_w
+        else:
+            X_ref_scaled = X_train
+
+        for start in range(0, N_train, chunk_size):
+            end = min(start + chunk_size, N_train)
+            if self.metric == "euclidean":
+                chunk_dists = _pairwise_euclidean(X_train[start:end], X_train)
+            elif self.metric == "cosine":
+                chunk_dists = _pairwise_cosine_distance(X_train[start:end], X_train)
+            elif self.metric == "weighted_euclidean":
+                chunk_dists = _pairwise_euclidean(X_ref_scaled[start:end], X_ref_scaled)
+            else:
+                raise ValueError(f"Unknown distance metric: {self.metric}")
+
+            # Exclude self-loops
+            for r in range(end - start):
+                chunk_dists[r, start + r] = np.inf
+
+            # Track k-th nearest distance for adaptive bandwidth using O(N) partition
+            kth_chunk = np.partition(chunk_dists, k_val - 1, axis=1)[:, k_val - 1]
+            kth_dists_list.append(kth_chunk)
+
+            # Extract top-k neighbors per node
+            for r in range(end - start):
+                u = start + r
+                row = chunk_dists[r]
+                neighbor_indices = np.argsort(row)[:k_val]
+                top_neighbors[u] = (neighbor_indices, row[neighbor_indices].copy())
+
+        kth_dists = np.concatenate(kth_dists_list) if kth_dists_list else np.array([1.0])
+        finite_kth = kth_dists[np.isfinite(kth_dists)]
+        self.adaptive_sigma_ = float(np.mean(finite_kth)) if len(finite_kth) > 0 else 1.0
 
         # Build training edges (top-k neighbors per node)
         edge_dict: Dict[Tuple[int, int], float] = {}
 
-        for u in range(N_train):
-            # Indices of top-k nearest neighbors
-            neighbor_indices = np.argsort(dist_matrix[u])[:k_val]
-            for v in neighbor_indices:
-                d = dist_matrix[u, v]
+        for u, (neighbor_indices, neighbor_dists) in enumerate(top_neighbors):
+            for v, d in zip(neighbor_indices, neighbor_dists):
                 w = float(distance_to_similarity_weight(
                     d, method=self.similarity_method, bandwidth=self.adaptive_sigma_
                 ))
@@ -306,12 +352,16 @@ class InductiveKNNGraphBuilder:
                     else:
                         edge_dict[(src, dst)] = w
 
-        src_nodes = [e[0] for e in edge_dict.keys()]
-        dst_nodes = [e[1] for e in edge_dict.keys()]
-        weights = [edge_dict[e] for e in edge_dict.keys()]
+        n_edges = len(edge_dict)
+        edges_np = np.empty((2, n_edges), dtype=np.int64)
+        weights_np = np.empty(n_edges, dtype=np.float32)
+        for idx, ((src, dst), w) in enumerate(edge_dict.items()):
+            edges_np[0, idx] = src
+            edges_np[1, idx] = dst
+            weights_np[idx] = w
 
-        edge_index = torch.tensor([src_nodes, dst_nodes], dtype=torch.long)
-        edge_weight = torch.tensor(weights, dtype=torch.float32)
+        edge_index = torch.from_numpy(edges_np)
+        edge_weight = torch.from_numpy(weights_np)
 
         self.is_fitted_ = True
         return edge_index, edge_weight

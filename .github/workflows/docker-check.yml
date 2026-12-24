@@ -1,0 +1,46 @@
+name: Verify Render Docker Build
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  docker-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t multiview-graphaki:test .
+
+      - name: Run container and verify /health, /, and /predict
+        run: |
+          docker run -d --name graphaki-test -e PORT=10000 -p 10000:10000 multiview-graphaki:test
+          trap "docker logs graphaki-test; docker rm -f graphaki-test" EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:10000/health; then
+              echo ""
+              break
+            fi
+            sleep 1
+          done
+
+          curl -fsS http://127.0.0.1:10000/ > /dev/null
+          echo "GET / passed"
+
+          curl -fsS -X POST http://127.0.0.1:10000/predict \
+            -H "Content-Type: application/json" \
+            -d '{"creatinine": 1.4, "bun": 24.0, "hemoglobin": 11.2, "sex_male": 1, "service_cardiothoracic": 1, "ckd": 1}' \
+            | tee /tmp/predict_out.json
+
+          python3 -c '
+          import json
+          data = json.load(open("/tmp/predict_out.json"))
+          assert data.get("success") is True, data
+          assert 0.0 <= data["risk_score"] <= 1.0, data
+          assert data["threshold"] == 0.13, data
+          print("POST /predict verified:", data)
+          '
+
+          docker stats --no-stream graphaki-test

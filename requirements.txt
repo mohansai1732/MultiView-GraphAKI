@@ -1,18 +1,11 @@
-# Dataset inspection (Step 1) uses the Python standard library.
-# The following packages are required only after valid episode-level source
-# data permit graph construction, model training, evaluation, and plotting.
-pandas
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.9.1+cpu
+torch-geometric>=2.5.0
 numpy
+pandas
 scikit-learn
-matplotlib
-seaborn
-torch
-torch-geometric
-networkx
-pyyaml
 joblib
 Flask==3.0.3
-pyOpenSSL==24.1.0
 python-dotenv==1.0.1
 waitress==3.0.0
 gunicorn==22.0.0

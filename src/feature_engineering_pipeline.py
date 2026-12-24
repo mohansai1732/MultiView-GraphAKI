@@ -12,7 +12,6 @@ from typing import Any, Dict, List, Optional
 
 import joblib
 import numpy as np
-import pandas as pd
 import torch
 from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.feature_selection import VarianceThreshold
@@ -79,6 +78,8 @@ class ClinicalDataPreprocessor(BaseEstimator, TransformerMixin):
         return selected_features
 
 def run_patient_split_and_preprocessing(seed: int = 42) -> Dict[str, Any]:
+    import pandas as pd
+
     print("[1/2] Loading VitalDB features and labels...")
     features_df = pd.read_csv(FEATURES_PATH)
     labels_df = pd.read_csv(LABELS_PATH)
@@ -129,6 +130,15 @@ def run_patient_split_and_preprocessing(seed: int = 42) -> Dict[str, Any]:
         "clinical_features": feature_cols,
         "feature_count": len(feature_cols),
     }), encoding="utf-8")
+
+    (MODELS_DIR / "preprocessor_params.json").write_text(json.dumps({
+        "valid_numerical_cols": list(preprocessor.valid_numerical_cols_),
+        "imputer_medians": [float(x) for x in preprocessor.num_imputer.statistics_],
+        "scaler_mean": [float(x) for x in preprocessor.scaler.mean_],
+        "scaler_scale": [float(x) for x in preprocessor.scaler.scale_],
+        "support_indices": [int(i) for i in np.flatnonzero(preprocessor.variance_selector.get_support())],
+        "feature_names_out": list(feature_cols),
+    }, indent=2) + "\n", encoding="utf-8")
 
     return {
         "train_df": train_proc_df, "val_df": val_proc_df, "test_df": test_proc_df,
